@@ -4,6 +4,15 @@ Alle wesentlichen Änderungen werden in dieser Datei dokumentiert.
 Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 
+## [1.10.1] - 2026-11-04 — Prüfung und Protokoll sagen, was im Feed steht
+
+> **Deployment:** `php bin/console plugin:update RcProductFeedShippingExtension && php bin/console cache:clear`.
+
+### Behoben
+
+- **`rc:shipping:check` endete in jedem Shop mit Exit 1.** „Keine Versandart“ und „nicht bestellbar“ sind richtige Ergebnisse. Der Befehl schlägt nur noch bei `nicht vorberechnet` und `Berechnung fehlgeschlagen` fehl, die Zahl aller Ersatzwerte nennt er weiter.
+- **Das Protokoll meldete `fallback => 0`, obwohl Ersatzpreise im Feed standen.** Gespeicherte Ersatzwerte stehen jetzt als `substitutePrice` in der Zusammenfassung und nicht mehr unter `precomputed`.
+
 ## [1.10.0] - 2026-10-19 — Aufräumen nach der Regelprüfung
 
 > **Deployment:** `php bin/console plugin:update RcProductFeedShippingExtension && php bin/console cache:clear`.

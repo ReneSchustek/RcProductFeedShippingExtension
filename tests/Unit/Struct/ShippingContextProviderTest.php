@@ -158,6 +158,35 @@ class ShippingContextProviderTest extends TestCase
     }
 
     /**
+     * Was: Ein gespeicherter Ersatzwert, weil für das Land keine Versandart greift.
+     * Warum: Er steht als Preis im Feed. Als berechneter Preis gezählt, meldete das Protokoll `fallback => 0`.
+     * Erwartet: eigene Zahl in der Zusammenfassung, nicht unter `precomputed`.
+     */
+    public function testAStoredSubstitutePriceIsNotCountedAsCalculated(): void
+    {
+        $this->calculator->method('lookupCached')->willReturn(
+            new ShippingCalculationResult('product-id', 'AT', 14.95, 'EUR', true, FallbackReason::NoShippingMethod)
+        );
+
+        $provider = $this->buildProvider(['AT']);
+        self::assertSame(14.95, $provider->get('product-id', 'AT'));
+
+        $this->logger->expects(self::once())
+            ->method('warning')
+            ->with(
+                'RcProductFeedShipping: Feed mit Ersatzwerten ausgeliefert.',
+                self::callback(function (array $context): bool {
+                    self::assertSame(0, $context['precomputed']);
+                    self::assertSame(1, $context['substitutePrice']);
+
+                    return true;
+                }),
+            );
+
+        $provider->logSummary();
+    }
+
+    /**
      * Ein vollständig warmer Lauf darf nichts melden, sonst gewöhnt man sich die Warnung ab.
      */
     public function testWithoutFallbacks_TheSummaryStaysSilent(): void

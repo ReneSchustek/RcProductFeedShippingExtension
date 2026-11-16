@@ -156,8 +156,9 @@ php bin/console rc:feed:image-check --verify       # Stichprobe gegen die echten
 Der Befehl misst und meldet nur, am Feed ändert er nichts. Varianten zählen mit dem Titelbild, das sie im Feed
 tatsächlich tragen, also bei geerbten Bildern mit dem des Hauptartikels.
 
-`rc:shipping:check` listet die Kombinationen, die den Ersatzwert tragen. Fehlende Werte rechnet die Prüfung und legt
-sie wie der Warmup ab.
+`rc:shipping:check` listet die Kombinationen, die den Ersatzwert tragen, mit Grund. Fehlende Werte rechnet die Prüfung und legt
+sie wie der Warmup ab. Exit 1 heißt: `nicht vorberechnet` oder `Berechnung fehlgeschlagen` kamen vor, das sind Fehler. `keine Versandart` und
+`nicht bestellbar` sind richtige Ergebnisse und ändern den Exit-Code nicht.
 
 ---
 

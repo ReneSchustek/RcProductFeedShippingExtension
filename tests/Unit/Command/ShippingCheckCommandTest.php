@@ -82,12 +82,32 @@ class ShippingCheckCommandTest extends TestCase
         $this->givenOneEnabledChannel(['DE', 'AT']);
         $this->activeProductProvider->method('loadActiveProductIds')->willReturn(['p1']);
         $this->calculator->method('calculate')->willReturn(
-            new ShippingCalculationResult('p1', 'DE', 4.95, 'EUR', true, FallbackReason::NoShippingMethod)
+            new ShippingCalculationResult('p1', 'DE', 4.95, 'EUR', true, FallbackReason::CalculationFailed)
         );
 
         $tester = $this->execute();
 
         self::assertSame(Command::FAILURE, $tester->getStatusCode());
+        self::assertStringContainsString('2 Kombination', $tester->getDisplay());
+    }
+
+    /**
+     * Was: Ersatzwerte nur aus den Gründen „keine Versandart“ und „nicht bestellbar“.
+     * Warum: Beides sind richtige Ergebnisse. Mit Exit 1 meldete der Befehl in jedem Shop einen Fehler.
+     * Erwartet: Exit 0, die Zahl steht trotzdem da.
+     */
+    public function testFallbacksWithARightfulReasonDoNotFailTheCommand(): void
+    {
+        $this->givenOneEnabledChannel(['DE', 'AT']);
+        $this->activeProductProvider->method('loadActiveProductIds')->willReturn(['p1']);
+        $this->calculator->method('calculate')->willReturnOnConsecutiveCalls(
+            new ShippingCalculationResult('p1', 'DE', 4.95, 'EUR', true, FallbackReason::NotPurchasable),
+            new ShippingCalculationResult('p1', 'AT', 14.95, 'EUR', true, FallbackReason::NoShippingMethod),
+        );
+
+        $tester = $this->execute();
+
+        self::assertSame(Command::SUCCESS, $tester->getStatusCode());
         self::assertStringContainsString('2 Kombination', $tester->getDisplay());
     }
 

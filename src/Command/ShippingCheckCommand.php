@@ -10,6 +10,7 @@ use Ruhrcoder\RcProductFeedShippingExtension\Service\CalculationChannelProvider;
 use Ruhrcoder\RcProductFeedShippingExtension\Service\ShippingCostCalculatorService;
 use Ruhrcoder\RcProductFeedShippingExtension\Service\VirtualCartBuilderService;
 use Ruhrcoder\RcProductFeedShippingExtension\Struct\CalculationChannelSelection;
+use Ruhrcoder\RcProductFeedShippingExtension\Struct\FallbackReason;
 use Shopware\Core\Framework\Context;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputInterface;
@@ -47,6 +48,7 @@ final class ShippingCheckCommand extends AbstractShippingCommand
         $context = Context::createDefaultContext();
 
         $totalFallbacks = 0;
+        $totalProblems = 0;
 
         try {
             foreach ($this->selectChannels($io, $context) as $calcChannelId => $job) {
@@ -59,20 +61,33 @@ final class ShippingCheckCommand extends AbstractShippingCommand
                 );
 
                 $totalFallbacks += count($fallbacks['rows']);
+                $totalProblems += $fallbacks['problems'];
                 $this->reportChannel($io, $fallbacks['rows'], $fallbacks['reasons']);
             }
         } finally {
             $this->cartBuilder->removeTrace();
         }
 
-        if ($totalFallbacks > 0) {
+        // Keine Versandart und nicht bestellbar sind richtige Ergebnisse. Nur was der Shop nicht berechnen konnte, ist ein
+        // Fehler; sonst endete der Befehl in jedem Shop mit Exit 1 und taugte nicht als Prüfung.
+        if ($totalProblems > 0) {
             $io->warning(sprintf(
-                'Gesamt: %d Kombination(en) verwenden den Fallback-Preis. '
-                . 'Versandmethoden und Verfügbarkeitsregeln prüfen.',
+                'Gesamt: %d Kombination(en) ohne berechneten Preis von %d mit Ersatzwert. '
+                . 'Warmup und Protokoll prüfen.',
+                $totalProblems,
                 $totalFallbacks,
             ));
 
             return self::FAILURE;
+        }
+
+        if ($totalFallbacks > 0) {
+            $io->success(sprintf(
+                '%d Kombination(en) mit Ersatzwert, alle mit Grund „keine Versandart“ oder „nicht bestellbar“.',
+                $totalFallbacks,
+            ));
+
+            return self::SUCCESS;
         }
 
         $io->success('Alle Produkte haben reguläre Versandkosten.');
@@ -106,13 +121,14 @@ final class ShippingCheckCommand extends AbstractShippingCommand
      * @param array<int, string> $productIds
      * @param array<int, string> $countries
      *
-     * @return array{rows: array<int, array<int, string>>, reasons: array<string, int>}
+     * @return array{rows: array<int, array<int, string>>, reasons: array<string, int>, problems: int}
      */
     private function collectFallbacks(array $productIds, array $countries, string $calcChannelId): array
     {
         $rows = [];
         /** @var array<string, int> $reasons Zählwerk je Grund, weil die Einzelzeilen zu viele zum Durchsehen sind */
         $reasons = [];
+        $problems = 0;
 
         foreach ($productIds as $productId) {
             foreach ($countries as $countryIso) {
@@ -130,10 +146,13 @@ final class ShippingCheckCommand extends AbstractShippingCommand
                     $reason,
                 ];
                 $reasons[$reason] = ($reasons[$reason] ?? 0) + 1;
+                if (!\in_array($result->fallbackReason, [FallbackReason::NoShippingMethod, FallbackReason::NotPurchasable], true)) {
+                    ++$problems;
+                }
             }
         }
 
-        return ['rows' => $rows, 'reasons' => $reasons];
+        return ['rows' => $rows, 'reasons' => $reasons, 'problems' => $problems];
     }
 
     /**

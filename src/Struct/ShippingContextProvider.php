@@ -41,6 +41,8 @@ final class ShippingContextProvider extends Struct
 
     private int $notPurchasable = 0;
 
+    private int $substitutePrice = 0;
+
     /** @var array<string, true> Länder, für die bereits gewarnt wurde */
     private array $warned = [];
 
@@ -116,7 +118,13 @@ final class ShippingContextProvider extends Struct
                 return null;
             }
 
-            ++$this->match;
+            // Ein gespeicherter Ersatzwert ist kein gerechneter Preis. Unter `precomputed` gezählt stünde im Protokoll
+            // `fallback => 0`, obwohl im Feed Ersatzpreise stehen.
+            if ($precomputed->isFallback) {
+                ++$this->substitutePrice;
+            } else {
+                ++$this->match;
+            }
 
             return $precomputed->shippingCost;
         }
@@ -139,7 +147,7 @@ final class ShippingContextProvider extends Struct
      */
     public function logSummary(): void
     {
-        if ($this->missing === 0 && $this->withoutShippingMethod === 0 && $this->notPurchasable === 0) {
+        if ($this->missing === 0 && $this->withoutShippingMethod === 0 && $this->notPurchasable === 0 && $this->substitutePrice === 0) {
             return;
         }
 
@@ -151,6 +159,7 @@ final class ShippingContextProvider extends Struct
             // nicht), `notPurchasable` eine Eigenschaft des Artikels (Hauptartikel mit Varianten).
             // Eine gemeinsame Zahl verschleiert alle drei.
             'fallback' => $this->missing,
+            'substitutePrice' => $this->substitutePrice,
             'withoutShippingMethod' => $this->withoutShippingMethod,
             'notPurchasable' => $this->notPurchasable,
             'calculationChannel' => substr($this->salesChannelId, 0, 8),
