@@ -288,4 +288,39 @@ class ConfigurationServiceTest extends TestCase
 
         self::assertSame('abc-123', $result);
     }
+
+    public function testTheQuoteIsOnByDefault(): void
+    {
+        $this->systemConfigService->method('get')->willReturn(null);
+
+        self::assertTrue($this->service->isQuoteEnabled('sc'));
+    }
+
+    public function testTheQuoteCanBeSwitchedOff(): void
+    {
+        $this->systemConfigService->method('get')->willReturn(false);
+
+        self::assertFalse($this->service->isQuoteEnabled('sc'));
+    }
+
+    public function testWithoutAValueOnlyTheWikiMayReadTheQuote(): void
+    {
+        $this->systemConfigService->method('get')->willReturn(null);
+
+        self::assertSame(['https://wiki.edelstahl-trummer.de'], $this->service->getQuoteAllowedOrigins('sc'));
+    }
+
+    /**
+     * Was: Mehrere Herkünfte, eine mit Schrägstrich am Ende, eine mit Pfad, eine ohne Schema.
+     * Erwartet: Der Schrägstrich fällt weg, Einträge mit Pfad oder ohne Schema werden verworfen.
+     */
+    public function testAllowedOriginsAreNormalisedAndChecked(): void
+    {
+        $this->systemConfigService->method('get')->willReturn('https://wiki.edelstahl-trummer.de/, http://localhost:8080; https://x.de/pfad, wiki.de');
+
+        self::assertSame(
+            ['https://wiki.edelstahl-trummer.de', 'http://localhost:8080'],
+            $this->service->getQuoteAllowedOrigins('sc'),
+        );
+    }
 }

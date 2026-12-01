@@ -90,6 +90,29 @@
     </card>
 
     <card>
+        <title lang="de-DE">Versandabfrage für das Wiki</title>
+        <title lang="en-GB">Shipping quote for the wiki</title>
+
+        <input-field type="bool">
+            <name>quoteEnabled</name>
+            <label lang="de-DE">Versandabfrage einschalten</label>
+            <label lang="en-GB">Enable shipping quote</label>
+            <helpText lang="de-DE">Unter /rc-shipping-quote nennt der Shop zu Artikeln oder zu Gewicht, Länge und Warenwert die Versandarten mit Preis, wie die Kasse sie rechnet. Nur lesend; es entstehen kein Warenkorb, keine Bestellung und kein Kunde. Je Adresse höchstens 30 Abfragen in der Minute.</helpText>
+            <helpText lang="en-GB">At /rc-shipping-quote the shop lists the shipping methods with price for products or for weight, length and goods value, as the checkout calculates them. Read-only; no cart, order or customer is left behind. At most 30 requests per minute per address.</helpText>
+            <defaultValue>true</defaultValue>
+        </input-field>
+
+        <input-field type="text">
+            <name>quoteAllowedOrigins</name>
+            <label lang="de-DE">Erlaubte Herkunft</label>
+            <label lang="en-GB">Allowed origin</label>
+            <helpText lang="de-DE">Seiten, die die Antwort im Browser lesen dürfen, etwa https://wiki.edelstahl-trummer.de. Mehrere durch Komma getrennt.</helpText>
+            <helpText lang="en-GB">Sites allowed to read the response in the browser, for example https://wiki.edelstahl-trummer.de. Separate several with commas.</helpText>
+            <defaultValue>https://wiki.edelstahl-trummer.de</defaultValue>
+        </input-field>
+    </card>
+
+    <card>
         <title lang="de-DE">Bilder für Google</title>
         <title lang="en-GB">Images for Google</title>
 

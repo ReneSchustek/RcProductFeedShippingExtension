@@ -285,6 +285,33 @@ class ConfigurationService implements ResetInterface
      * Leert die Zwischenspeicher zwischen zwei Nachrichten eines langlebigen Workers (`kernel.reset`). Sonst rechnete der
      * nächste Warmup mit Versandarten, Ländern und Einstellungen aus dem Lauf davor.
      */
+    /** Ob die Versandabfrage für den Wiki-Rechner antwortet. Vorgabe: an. */
+    public function isQuoteEnabled(string $salesChannelId): bool
+    {
+        return (bool) ($this->systemConfigService->get(self::CONFIG_PREFIX . 'quoteEnabled', $salesChannelId) ?? true);
+    }
+
+    /**
+     * Herkünfte, die die Antwort der Versandabfrage im Browser lesen dürfen, ohne Schrägstrich am Ende.
+     *
+     * @return list<string>
+     */
+    public function getQuoteAllowedOrigins(string $salesChannelId): array
+    {
+        $raw = $this->systemConfigService->get(self::CONFIG_PREFIX . 'quoteAllowedOrigins', $salesChannelId)
+            ?? 'https://wiki.edelstahl-trummer.de';
+
+        $origins = [];
+        foreach (preg_split('/[\s,;]+/', \is_string($raw) ? $raw : '') ?: [] as $origin) {
+            $origin = rtrim(trim($origin), '/');
+            if (preg_match('#^https?://[^/\s]+$#', $origin) === 1) {
+                $origins[] = $origin;
+            }
+        }
+
+        return $origins;
+    }
+
     public function reset(): void
     {
         $this->fallbackPerCountry = [];

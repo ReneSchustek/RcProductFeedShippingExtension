@@ -61,6 +61,50 @@
 
         <service id="Ruhrcoder\RcProductFeedShippingExtension\Service\PriceTierSelector"/>
 
+        <service id="Ruhrcoder\RcProductFeedShippingExtension\Quote\ShippingQuoteService">
+            <argument type="service" id="Ruhrcoder\RcProductFeedShippingExtension\Service\CalculationContextBuilder"/>
+            <argument type="service" id="Ruhrcoder\RcProductFeedShippingExtension\Service\VirtualCartBuilderService"/>
+            <argument type="service" id="Ruhrcoder\RcProductFeedShippingExtension\Service\PriceTierSelector"/>
+            <argument type="service" id="shipping_method.repository"/>
+            <argument type="service" id="Doctrine\DBAL\Connection"/>
+            <argument type="service" id="Ruhrcoder\RcProductFeedShippingExtension\Configuration\ConfigurationService"/>
+        </service>
+
+        <service id="Ruhrcoder\RcProductFeedShippingExtension\Storefront\QuoteCorsSubscriber">
+            <tag name="kernel.event_subscriber"/>
+        </service>
+
+        <!-- Eigener Dateispeicher für den Zähler: cache.app ist je nach Einstellung des Shops nur ein Speicher je
+             Anfrage (auf den Entwicklungsinstanzen cache.adapter.array), dann zählte die Drosselung nie bis 30. -->
+        <service id="rc_product_feed_shipping.quote_limiter_pool" class="Symfony\Component\Cache\Adapter\FilesystemAdapter">
+            <argument>rc_shipping_quote</argument>
+            <argument>120</argument>
+            <argument>%kernel.cache_dir%/rc_shipping_quote</argument>
+        </service>
+
+        <service id="rc_product_feed_shipping.quote_limiter_storage" class="Symfony\Component\RateLimiter\Storage\CacheStorage">
+            <argument type="service" id="rc_product_feed_shipping.quote_limiter_pool"/>
+        </service>
+
+        <!-- Je Adresse höchstens 30 Abfragen in der Minute: Die Route ist ohne Anmeldung erreichbar. -->
+        <service id="rc_product_feed_shipping.quote_limiter" class="Symfony\Component\RateLimiter\RateLimiterFactory">
+            <argument type="collection">
+                <argument key="id">rc_shipping_quote</argument>
+                <argument key="policy">sliding_window</argument>
+                <argument key="limit">30</argument>
+                <argument key="interval">1 minute</argument>
+            </argument>
+            <argument type="service" id="rc_product_feed_shipping.quote_limiter_storage"/>
+        </service>
+
+        <service id="Ruhrcoder\RcProductFeedShippingExtension\Storefront\Controller\ShippingQuoteController" public="true">
+            <argument type="service" id="Ruhrcoder\RcProductFeedShippingExtension\Quote\ShippingQuoteService"/>
+            <argument type="service" id="Ruhrcoder\RcProductFeedShippingExtension\Configuration\ConfigurationService"/>
+            <argument type="service" id="rc_product_feed_shipping.quote_limiter"/>
+            <argument type="service" id="logger"/>
+            <tag name="controller.service_arguments"/>
+        </service>
+
         <!-- Eine Quelle für „welche Produkte zählen", denn Warmup und Diagnose müssen dieselbe Menge
              sehen, sonst widersprechen sich ihre Zahlen. -->
         <service id="Ruhrcoder\RcProductFeedShippingExtension\Service\ActiveProductProviderService">

@@ -78,6 +78,23 @@ class VirtualCartBuilderService
      * auf das Zielland ausgerichtet ist. Der zurückgegebene Warenkorb enthält die
      * fertigen Deliveries mit Versandkosten.
      */
+    /**
+     * Erstellt einen berechneten Warenkorb aus fertigen Positionen, für die Versandabfrage des Wiki-Rechners.
+     *
+     * Dasselbe Token wie der Feed: Der Aufrufer löscht die Zeile danach mit {@see self::removeTrace()}.
+     *
+     * @param list<LineItem> $lineItems
+     */
+    public function buildCalculatedCartFromLineItems(array $lineItems, SalesChannelContext $context): Cart
+    {
+        $cart = new Cart($this->token);
+        foreach ($lineItems as $lineItem) {
+            $cart->add($lineItem);
+        }
+
+        return $this->calculator->calculate($cart, $context);
+    }
+
     public function buildCalculatedCart(string $productId, SalesChannelContext $context): Cart
     {
         $cart = new Cart($this->token);

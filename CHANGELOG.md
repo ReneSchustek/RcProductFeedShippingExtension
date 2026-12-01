@@ -4,6 +4,20 @@ Alle wesentlichen Änderungen werden in dieser Datei dokumentiert.
 Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 
+## [1.12.0] - 2026-12-01 — Versandabfrage für das Wiki
+
+### Hinzugefügt
+
+- **Versandabfrage unter `/rc-shipping-quote`** für den Rechner im Firmen-Wiki. Nach Artikeln
+  (`items=E 604:2,CN2600100:1`) rechnet sie mit den echten Artikeln wie die Kasse; als Überschlag (`weight`, `length`,
+  `value`, `quantity`, `kind`, `feature`) mit einer freien Position, die Tags und Eigenschaften der gewählten Art
+  trägt. Die Antwort nennt je Versandart den Preis oder den Grund, warum sie ausscheidet, dazu die günstigste
+  Lieferung. Land und Postleitzahl kommen aus der Abfrage; Regeln mit Zeitraum gelten zum Abfragezeitpunkt.
+- Nur lesend: Die Warenkorbzeile, die der Kern beim Rechnen schreibt, wird nach jeder Abfrage gelöscht. Je Adresse
+  höchstens 30 Abfragen in der Minute, Antworten nie zwischengespeichert, lesen darf sie im Browser nur die
+  eingestellte Herkunft (Vorgabe `https://wiki.edelstahl-trummer.de`). Zwei neue Einstellungen unter „Versandabfrage
+  für das Wiki“.
+
 ## [1.11.0] - 2026-12-01 — Zeitregeln im Versand
 
 ### Behoben

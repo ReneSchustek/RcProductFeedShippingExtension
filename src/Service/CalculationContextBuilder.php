@@ -6,6 +6,7 @@ namespace Ruhrcoder\RcProductFeedShippingExtension\Service;
 
 use Psr\Log\LoggerInterface;
 use Ruhrcoder\RcProductFeedShippingExtension\Exception\CountryNotFoundException;
+use Ruhrcoder\RcProductFeedShippingExtension\Struct\ShippingAddress;
 use Shopware\Core\Checkout\Cart\Delivery\Struct\ShippingLocation;
 use Shopware\Core\Checkout\Customer\Aggregate\CustomerAddress\CustomerAddressEntity;
 use Shopware\Core\Checkout\Customer\CustomerEntity;
@@ -56,6 +57,32 @@ final class CalculationContextBuilder implements ResetInterface
         $context = $this->getOrCreateBaseContext($salesChannelId);
 
         return $this->injectShippingLocation($context, $countryIso) ? $context : null;
+    }
+
+    /**
+     * Ein Kontext des Kanals mit Land und Postleitzahl, die der Aufrufer nennt, für die Versandabfrage des Wiki-Rechners.
+     * Ort und Straße kommen aus der Referenzadresse des Landes, soweit es eine gibt; keine Regel des Shops prüft sie.
+     *
+     * @return SalesChannelContext|null `null`, wenn der Shop das Land nicht kennt
+     */
+    public function contextForAddress(string $salesChannelId, string $countryIso, string $zipCode): ?SalesChannelContext
+    {
+        $context = $this->getOrCreateBaseContext($salesChannelId);
+
+        try {
+            $reference = $this->addressProvider->getReferenceAddress($countryIso);
+        } catch (\Throwable) {
+            $reference = null;
+        }
+
+        $address = new ShippingAddress(
+            countryIso: strtoupper($countryIso),
+            city: $reference !== null ? $reference->city : '-',
+            zipCode: $zipCode,
+            street: $reference !== null ? $reference->street : '-',
+        );
+
+        return $this->applyAddress($context, $address) ? $context : null;
     }
 
     public function reset(): void
@@ -116,6 +143,16 @@ final class CalculationContextBuilder implements ResetInterface
 
             return false;
         }
+
+        return $this->applyAddress($context, $referenceAddress);
+    }
+
+    /**
+     * Setzt Land, Postleitzahl und einen Kunden mit dieser Adresse in den Kontext.
+     */
+    private function applyAddress(SalesChannelContext $context, ShippingAddress $referenceAddress): bool
+    {
+        $countryIso = $referenceAddress->countryIso;
 
         // Das Country-Entity je ISO ist während eines Exports konstant. Einmal pro ISO memoizen (N+1).
         $isoKey = strtoupper($countryIso);
