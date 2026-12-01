@@ -4,6 +4,15 @@ Alle wesentlichen Änderungen werden in dieser Datei dokumentiert.
 Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
 
+## [1.11.0] - 2026-12-01 — Zeitregeln im Versand
+
+### Behoben
+
+- **Eine Versandregel mit Zeitraum änderte die Versandkosten, der Feed blieb beim alten Wert.** Am 01.12. begann um
+  00:00 die Preisregel der Weihnachtsaktion; die Kasse rechnete versandfrei, der Feed nannte weiter 8,93 €. Bedingungen
+  „Datumsbereich“, „Uhrzeit“ und „Wochentag“ an Regeln, die eine Versandart nutzt, gehen jetzt mit ihrem Ergebnis in
+  den Stand der Versandkonfiguration ein. Kippt eine, rechnet der nächste geplante Lauf alles neu.
+
 ## [1.10.1] - 2026-11-04 — Prüfung und Protokoll sagen, was im Feed steht
 
 > **Deployment:** `php bin/console plugin:update RcProductFeedShippingExtension && php bin/console cache:clear`.

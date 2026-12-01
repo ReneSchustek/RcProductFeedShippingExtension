@@ -7,7 +7,14 @@ namespace Ruhrcoder\RcProductFeedShippingExtension\Service;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Shopware\Core\Defaults;
+use Shopware\Core\Framework\Context;
+use Shopware\Core\Framework\Rule\DateRangeRule;
+use Shopware\Core\Framework\Rule\Rule;
+use Shopware\Core\Framework\Rule\RuleScope;
+use Shopware\Core\Framework\Rule\TimeRangeRule;
+use Shopware\Core\Framework\Rule\WeekdayRule;
 use Shopware\Core\Framework\Uuid\Uuid;
+use Shopware\Core\System\SalesChannel\SalesChannelContext;
 use Symfony\Contracts\Service\ResetInterface;
 
 /**
@@ -61,6 +68,15 @@ use Symfony\Contracts\Service\ResetInterface;
  * im Speicher. Eingelesen werden die Werte aller Kanäle; ändert sich einer,
  * rechnet der nächste Lauf alles neu, selten genug, dass die Unschärfe nicht zählt.
  *
+ * Zeitregeln gehören in den Stempel
+ * ---------------------------------
+ * Eine Bedingung „Datumsbereich“, „Uhrzeit“ oder „Wochentag“ ändert ihr Ergebnis, ohne dass jemand eine Zeile schreibt.
+ * Am 01.12.2026 begann um 00:00 die Preisregel der Weihnachtsaktion; die Kasse rechnete versandfrei, der Feed nannte
+ * weiter 8,93 €, weil Zeitstempel und Zeilenzahlen gleich blieben. Deshalb geht von jeder solchen Bedingung einer Regel,
+ * die eine Versandart nutzt, ein, ob sie gerade zutrifft. Ausgewertet wird mit den Regelklassen des Kerns, also mit
+ * derselben Zeitzone und denselben Grenzen wie in der Kasse. Kippt eine Bedingung, rechnet der nächste Lauf alles neu.
+ * Eine Regel, die nur über eine andere Regel auf eine Zeitbedingung schaut, erfasst das nicht.
+ *
  * Bewusst nicht `final`: Tests ersetzen diese Klasse durch ein Test-Double, und PHPUnit kann finale
  * Klassen nicht nachbilden.
  */
@@ -85,6 +101,17 @@ class ShippingFingerprintService implements ResetInterface
     private const CONFIGURATION_KEYS = [
         'RcProductFeedShippingExtension.config.excludedShippingMethodIds',
         'RcProductFeedShippingExtension.config.excludedShippingMethods',
+    ];
+
+    /**
+     * Bedingungen, deren Ergebnis allein mit der Zeit wechselt, mit der Regelklasse des Kerns, die sie auswertet.
+     *
+     * @var array<string, class-string<Rule>>
+     */
+    private const TIME_CONDITIONS = [
+        DateRangeRule::RULE_NAME => DateRangeRule::class,
+        TimeRangeRule::RULE_NAME => TimeRangeRule::class,
+        WeekdayRule::RULE_NAME => WeekdayRule::class,
     ];
 
     /** Produkte je Abfrage, denn eine `IN`-Liste mit mehreren tausend Werten will niemand. */
@@ -134,7 +161,85 @@ class ShippingFingerprintService implements ResetInterface
             $parts[] = implode(':', array_map(static fn (mixed $value): string => (string) $value, $setting));
         }
 
+        foreach ($this->timeConditionStates() as $conditionId => $state) {
+            $parts[] = 'time:' . $conditionId . ':' . $state;
+        }
+
         return $this->configurationStamp = sha1(implode('|', $parts));
+    }
+
+    /**
+     * Ob jede Zeitbedingung einer Regel, die eine Versandart nutzt, gerade zutrifft.
+     *
+     * @return array<string, string> Bedingungs-Id (hex) => `1`, `0` oder `?`, wenn sie sich nicht auswerten lässt
+     */
+    private function timeConditionStates(): array
+    {
+        $conditions = $this->connection->fetchAllAssociativeIndexed(
+            'SELECT LOWER(HEX(rc.`id`)) AS id, rc.`type`, rc.`value`
+               FROM `rule_condition` rc
+              WHERE rc.`type` IN (:types)
+                AND rc.`rule_id` IN (
+                    SELECT `availability_rule_id` FROM `shipping_method` WHERE `availability_rule_id` IS NOT NULL
+                    UNION SELECT `rule_id` FROM `shipping_method_price` WHERE `rule_id` IS NOT NULL
+                    UNION SELECT `calculation_rule_id` FROM `shipping_method_price` WHERE `calculation_rule_id` IS NOT NULL
+                )
+              ORDER BY 1',
+            ['types' => array_keys(self::TIME_CONDITIONS)],
+            ['types' => ArrayParameterType::STRING],
+        );
+
+        $scope = self::timeOnlyScope();
+        $states = [];
+        foreach ($conditions as $conditionId => $condition) {
+            $states[(string) $conditionId] = self::matches($condition, $scope);
+        }
+
+        return $states;
+    }
+
+    /**
+     * @param array<string, mixed> $condition
+     */
+    private static function matches(array $condition, RuleScope $scope): string
+    {
+        $class = self::TIME_CONDITIONS[(string) ($condition['type'] ?? '')] ?? null;
+        $value = json_decode((string) ($condition['value'] ?? ''), true);
+        if ($class === null || !\is_array($value)) {
+            return '?';
+        }
+
+        try {
+            $rule = new $class();
+            $rule->assign($value);
+            // Der Kern bekommt die Regel serialisiert und wandelt die Datumsangaben beim Auspacken um.
+            if (method_exists($rule, '__wakeup')) {
+                $rule->__wakeup();
+            }
+
+            return $rule->match($scope) ? '1' : '0';
+        } catch (\Throwable) {
+            // Eine kaputte Bedingung schlägt auch in der Kasse fehl; sie soll hier keinen Lauf abbrechen.
+            return '?';
+        }
+    }
+
+    /**
+     * Die Zeitregeln lesen vom Geltungsbereich nur die Uhr; Kontext und Kanal brauchen sie nicht.
+     */
+    private static function timeOnlyScope(): RuleScope
+    {
+        return new class () extends RuleScope {
+            public function getContext(): Context
+            {
+                throw new \LogicException('Eine Zeitregel braucht keinen Kontext.');
+            }
+
+            public function getSalesChannelContext(): SalesChannelContext
+            {
+                throw new \LogicException('Eine Zeitregel braucht keinen Verkaufskanal.');
+            }
+        };
     }
 
     /**

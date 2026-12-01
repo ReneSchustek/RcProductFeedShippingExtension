@@ -9,6 +9,9 @@ use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Ruhrcoder\RcProductFeedShippingExtension\Service\ShippingFingerprintService;
 use Shopware\Core\Framework\Uuid\Uuid;
+use Symfony\Component\Clock\Clock;
+use Symfony\Component\Clock\MockClock;
+use Symfony\Component\Clock\NativeClock;
 
 /**
  * Der Prüfwert entscheidet, ob überhaupt gerechnet wird.
@@ -180,6 +183,93 @@ class ShippingFingerprintServiceTest extends TestCase
         self::assertCount(1, $ruleQueries);
         self::assertStringNotContainsString('MAX(', $ruleQueries[0]);
         self::assertStringContainsString('COUNT(*)', $ruleQueries[0]);
+    }
+
+    /**
+     * Was: Eine Preisregel mit Datumsbereich; der Bereich beginnt zwischen zwei Läufen und endet später.
+     * Warum: Am 01.12.2026 begann die Weihnachtsaktion um 00:00. Zeitstempel und Zeilenzahlen blieben gleich, der Feed
+     *        nannte weiter 8,93 €, während die Kasse versandfrei rechnete.
+     * Erwartet: Der Stempel wechselt mit dem Beginn und mit dem Ende, dazwischen nicht.
+     */
+    public function testAStartingAndEndingDateRangeChangesTheStamp(): void
+    {
+        $range = ['c0000000000000000000000000000001' => [
+            'type' => 'dateRange',
+            'value' => '{"fromDate":"2026-12-01T00:00:00","toDate":"2026-12-17T23:59:00","useTime":true}',
+        ]];
+
+        $before = $this->stampAt('2026-11-30 23:00:00', $range);
+        $early = $this->stampAt('2026-12-01 02:45:00', $range);
+        $later = $this->stampAt('2026-12-10 02:45:00', $range);
+        $after = $this->stampAt('2026-12-18 02:45:00', $range);
+
+        self::assertNotSame($before, $early);
+        self::assertSame($early, $later);
+        self::assertNotSame($later, $after);
+    }
+
+    /**
+     * Was: Die Bedingung genau so, wie sie auf Live steht: Zeitzone als Text „UTC“, Ende 17.12. 23:00 UTC.
+     * Warum: Der Kern wandelt die Zeitzone erst beim Auspacken der Regel um; ohne diesen Schritt scheiterte die
+     *        Auswertung, und der Stempel bliebe stehen.
+     * Erwartet: Vor und nach dem Ende verschiedene Stempel.
+     */
+    public function testTheLiveConditionWithTimezoneIsEvaluated(): void
+    {
+        $live = ['c0000000000000000000000000000004' => [
+            'type' => 'dateRange',
+            'value' => '{"fromDate":"2026-11-30T23:00:00","toDate":"2026-12-17T23:00:00","useTime":true,"timezone":"UTC"}',
+        ]];
+        $broken = ['c0000000000000000000000000000004' => ['type' => 'dateRange', 'value' => 'kaputt']];
+
+        $during = $this->stampAt('2026-12-17 22:00:00', $live);
+        $after = $this->stampAt('2026-12-17 23:30:00', $live);
+
+        self::assertNotSame($during, $after);
+        self::assertNotSame($this->stampAt('2026-12-17 22:00:00', $broken), $during);
+    }
+
+    /**
+     * Was: Eine Bedingung „Wochentag“ an einem Montag und an einem Dienstag.
+     * Erwartet: Der Stempel folgt ihrem Ergebnis, wie für die anderen Zeitbedingungen.
+     */
+    public function testAWeekdayConditionFollowsTheDay(): void
+    {
+        $weekday = ['c0000000000000000000000000000002' => ['type' => 'dayOfWeek', 'value' => '{"operator":"=","dayOfWeek":1}']];
+
+        self::assertNotSame(
+            $this->stampAt('2026-12-07 10:00:00', $weekday),
+            $this->stampAt('2026-12-08 10:00:00', $weekday),
+        );
+    }
+
+    /**
+     * Was: Eine Zeitbedingung mit unlesbarem Wert.
+     * Warum: Sie darf den Lauf nicht abbrechen; die Kasse scheitert an ihr ohnehin.
+     * Erwartet: ein Stempel, der sich mit der Zeit nicht ändert.
+     */
+    public function testAnUnreadableTimeConditionKeepsTheStampSteady(): void
+    {
+        $broken = ['c0000000000000000000000000000003' => ['type' => 'dateRange', 'value' => 'kaputt']];
+
+        self::assertSame($this->stampAt('2026-12-01 00:00:00', $broken), $this->stampAt('2027-06-01 00:00:00', $broken));
+    }
+
+    /**
+     * @param array<string, array<string, string>> $conditions
+     */
+    private function stampAt(string $now, array $conditions): string
+    {
+        Clock::set(new MockClock(new \DateTimeImmutable($now)));
+        try {
+            $connection = $this->createMock(Connection::class);
+            $connection->method('fetchAssociative')->willReturn(['count' => '4', 'latest' => '2026-11-30 10:00:00']);
+            $connection->method('fetchAllAssociativeIndexed')->willReturn($conditions);
+
+            return (new ShippingFingerprintService($connection))->configurationStamp();
+        } finally {
+            Clock::set(new NativeClock());
+        }
     }
 
     /** @param array<int, array<int, string>> $settings */
